@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>神奇的果汁交换器 - 临时变量演示</title>
+    <style>
+        :root {
+            --bg-color: #f0f9ff;
+            --primary-color: #ff9d00; /* 橙汁色 */
+            --secondary-color: #654321; /* 可乐色 */
+            --glass-border: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        h1 { color: #334155; margin-bottom: 10px; text-shadow: 1px 1px 0 white; }
+        .instruction { color: #64748b; margin-bottom: 30px; font-weight: bold; }
+
+        /* 游戏区域布局 */
+        .lab-table {
+            display: flex;
+            gap: 60px;
+            align-items: flex-end;
+            background: #fff;
+            padding: 50px 80px;
+            border-radius: 40px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.05);
+            border-bottom: 15px solid #cbd5e1;
+            position: relative;
+        }
+
+        /* 水杯样式 */
+        .glass-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .glass {
+            width: 80px;
+            height: 120px;
+            border: 4px solid var(--glass-border);
+            border-top: none;
+            border-radius: 0 0 15px 15px;
+            position: relative;
+            background: rgba(255, 255, 255, 0.3);
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s;
+            overflow: hidden;
+        }
+
+        .glass:active { cursor: grabbing; }
+
+        /* 液体样式 */
+        .liquid {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 0%;
+            transition: height 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .liquid.orange { background-color: var(--primary-color); }
+        .liquid.cola { background-color: var(--secondary-color); }
+
+        .label {
+            font-weight: bold;
+            font-size: 1.2rem;
+            color: #475569;
+            background: #f1f5f9;
+            padding: 2px 12px;
+            border-radius: 20px;
+        }
+
+        /* 工具箱 */
+        #toolbox {
+            margin-top: 40px;
+            padding: 15px 30px;
+            background: #ffcf33;
+            border: none;
+            border-radius: 50px;
+            color: #854d0e;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #d97706;
+            transition: all 0.1s;
+        }
+
+        #toolbox:hover { background: #fde047; transform: translateY(-2px); }
+        #toolbox:active { transform: translateY(2px); box-shadow: 0 0 0; }
+        #toolbox:disabled { background: #e2e8f0; color: #94a3b8; box-shadow: none; cursor: not-allowed; }
+
+        /* 隐藏的杯子C */
+        #container-C { display: none; }
+
+        /* 成功提示 */
+        #success-msg {
+            position: fixed;
+            top: 20%;
+            background: #4ade80;
+            color: white;
+            padding: 20px 40px;
+            border-radius: 100px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            box-shadow: 0 10px 25px rgba(74, 222, 128, 0.4);
+            display: none;
+            z-index: 100;
+            animation: bounce 0.5s infinite alternate;
+        }
+
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-10px); }
+        }
+
+        /* 拖拽反馈 */
+        .drag-over {
+            border-color: #94a3b8;
+            background: rgba(148, 163, 184, 0.1);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="success-msg">🎉 太棒了！交换成功！</div>
+
+    <h1>果汁交换实验室</h1>
+    <p class="instruction">目标：将 A 里的橙汁和 B 里的可乐互换</p>
+
+    <div class="lab-table">
+        <div class="glass-container">
+            <div id="glass-A" class="glass" draggable="true" ondragstart="drag(event)" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+                <div id="liquid-A" class="liquid orange" style="height: 85%;"></div>
+            </div>
+            <div class="label">变量 A</div>
+        </div>
+
+        <div class="glass-container">
+            <div id="glass-B" class="glass" draggable="true" ondragstart="drag(event)" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+                <div id="liquid-B" class="liquid cola" style="height: 85%;"></div>
+            </div>
+            <div class="label">变量 B</div>
+        </div>
+
+        <div class="glass-container" id="container-C">
+            <div id="glass-C" class="glass" draggable="true" ondragstart="drag(event)" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+                <div id="liquid-C" class="liquid" style="height: 0%;"></div>
+            </div>
+            <div class="label">临时变量 C</div>
+        </div>
+    </div>
+
+    <button id="toolbox" onclick="showGlassC()">🧰 获取空杯子 C</button>
+
+    <script>
+        // 状态记录：0-空，1-橙汁，2-可乐
+        let state = {
+            'glass-A': 1,
+            'glass-B': 2,
+            'glass-C': 0
+        };
+
+        const INITIAL_STATE = { 'glass-A': 2, 'glass-B': 1 }; // 成功的目标状态
+
+        function showGlassC() {
+            document.getElementById('container-C').style.display = 'flex';
+            document.getElementById('toolbox').disabled = true;
+        }
+
+        function allowDrop(ev) {
+            ev.preventDefault();
+            // 只有目标杯子为空时才允许拖入
+            const targetId = ev.currentTarget.id;
+            if (state[targetId] === 0) {
+                ev.currentTarget.classList.add('drag-over');
+            }
+        }
+
+        function dragLeave(ev) {
+            ev.currentTarget.classList.remove('drag-over');
+        }
+
+        function drag(ev) {
+            // 只有源杯子有液体时才允许拖动
+            if (state[ev.target.id] !== 0) {
+                ev.dataTransfer.setData("sourceId", ev.target.id);
+            } else {
+                ev.preventDefault();
+            }
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            const sourceId = ev.dataTransfer.getData("sourceId");
+            const targetId = ev.currentTarget.id;
+            ev.currentTarget.classList.remove('drag-over');
+
+            // 核心逻辑：只能从“有水”倒向“无水”
+            if (state[sourceId] !== 0 && state[targetId] === 0) {
+                transferLiquid(sourceId, targetId);
+            }
+        }
+
+        function transferLiquid(from, to) {
+            const liquidType = state[from];
+            const fromLiquid = document.getElementById(from.replace('glass', 'liquid'));
+            const toLiquid = document.getElementById(to.replace('glass', 'liquid'));
+
+            // UI 更新
+            fromLiquid.style.height = '0%';
+            toLiquid.style.height = '85%';
+            toLiquid.className = liquidType === 1 ? 'liquid orange' : 'liquid cola';
+
+            // 数据更新
+            state[to] = liquidType;
+            state[from] = 0;
+
+            checkWin();
+        }
+
+        function checkWin() {
+            if (state['glass-A'] === 2 && state['glass-B'] === 1) {
+                document.getElementById('success-msg').style.display = 'block';
+                // 禁用进一步拖拽
+                const glasses = document.querySelectorAll('.glass');
+                glasses.forEach(g => g.setAttribute('draggable', 'false'));
+            }
+        }
+    </script>
+</body>
+</html>
